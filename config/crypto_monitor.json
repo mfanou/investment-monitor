@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "schedule_minutes": 60,
+  "assets": ["BTC", "ETH", "SOL"],
+  "etf_flow_assets": ["BTC", "ETH", "SOL"],
+  "relative_strength_days": [7, 30],
+  "stablecoin_supply_days": [7, 30],
+  "buyback_assets": ["HYPE", "AAVE"],
+  "freshness_hours": {"spot_prices": 36, "etf_flows": 96, "stablecoin_supply": 72, "buybacks": 72},
+  "alerts": {"etf_net_outflow_7d_usd": 500000000, "stablecoin_supply_decline_7d_pct": 1.0, "relative_underperformance_7d_pct_points": 5.0},
+  "notes": ["Disabled until provider access and live database migration are reviewed.", "Missing or stale observations must never be treated as zero.", "Buyback values must be executed purchases, not fee allocations or announced budgets."]
+}
