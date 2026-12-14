@@ -1,6 +1,6 @@
 # Investment Monitor — implementation plan
 
-Last updated: 2026-11-22
+Last updated: 2026-12-14
 
 ## Confirmed product decisions
 
@@ -99,3 +99,30 @@ The alert engine must not wait for an AI response. Persist the event first, deli
 - The existing database file is runtime data and is ignored by Git; its live contents must be inspected in the user's Cloud Shell before any migration.
 - The repository snapshot alone cannot establish whether Cloud Shell has uncommitted changes or a newer local database.
 - Avoid changing shared bot/database code until a baseline test path exists.
+
+## Incremental crypto liquidity dashboard — 2026-12-14
+
+Implemented as an isolated, on-demand Telegram `/crypto` command:
+
+- BTC/ETH/SOL spot quotes and 7D/30D/90D returns from completed daily candles.
+- Asset/BTC ratio relative strength (7D).
+- Binance spot and USD-M perpetual taker-buy imbalance as exchange-local proxies.
+- DefiLlama USD-pegged stablecoin supply and 7D/30D changes.
+- CoinPaprika BTC dominance with daily history stored in the existing `data/articles.db` after explicit migration.
+- SoSoValue ETF flows (BTC/ETH US; SOL HK), using an optional `SOSO_API_KEY`; T+1 unsettled rows are excluded.
+
+The snapshot migration is additive and idempotent, but must be run manually after backing up the live Cloud Shell database. It creates only `crypto_dashboard_daily`; it does not modify `source_state` or `articles`.
+
+### Data interpretation safeguards
+
+- Binance taker imbalance is a single-exchange proxy, not aggregate spot or derivatives flow.
+- Price quotes must have a source timestamp no older than 15 minutes; daily return calculations exclude the still-forming candle.
+- Data dates and retrieval timestamps are preserved; missing/stale values remain unavailable rather than becoming zero.
+- ETF flow series are labelled by market and settlement date; BTC/ETH use US coverage and SOL uses HK coverage in this release.
+- No autonomous trade execution or order routing is added.
+
+### Follow-up crypto work
+
+- Add an audited HYPE and AAVE buyback/fee-distribution activity feed once source semantics, wallet attribution, and update frequency are validated.
+- Consider broader exchange coverage for spot/perpetual flow before treating the Binance proxy as a market-wide signal.
+- Add a scheduled daily snapshot only after the Cloud Shell deployment cadence and alert-noise policy are confirmed.
