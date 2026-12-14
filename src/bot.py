@@ -13,6 +13,7 @@ from telegram.ext import (
 )
 
 from src.article_monitor import ArticleMonitor, CONFIG_FILE
+from src.crypto_dashboard import run_dashboard
 
 load_dotenv()
 
@@ -120,6 +121,21 @@ async def ping(
     )
 
 
+async def crypto(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    """Fetch the crypto liquidity/relative-strength dashboard off the event loop."""
+    try:
+        message = await asyncio.to_thread(run_dashboard)
+        await update.message.reply_text(message[:3900], disable_web_page_preview=True)
+    except Exception:
+        logger.exception("Crypto dashboard failed")
+        await update.message.reply_text(
+            "Crypto dashboard could not be completed. Check the monitor logs for details."
+        )
+
+
 async def post_init(application: Application):
     with CONFIG_FILE.open(encoding="utf-8") as file:
         config = json.load(file)
@@ -155,6 +171,7 @@ def main():
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("ping", ping))
+    app.add_handler(CommandHandler("crypto", crypto))
 
     logger.info("Investment Monitor started.")
     app.run_polling()
