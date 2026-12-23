@@ -36,11 +36,11 @@ Existing Telegram commands remain available:
 The on-demand `/crypto` command reports:
 
 - Binance spot quotes and completed daily-candle returns (7D, 30D, 90D) for BTC, ETH and SOL.
-- Relative strength as the 7D return of each asset's price ratio versus BTC.
+- BTC-relative strength for ETH and SOL as the return of each asset/BTC price ratio over 7D, 30D and 90D.
 - Binance spot and USD-M perpetual taker-buy imbalance (1D and 7D). This is an exchange-specific order-flow proxy, not a whole-market flow measure.
-- Global USD-pegged stablecoin circulating supply and 7D/30D changes from DefiLlama.
+- Global USD-pegged stablecoin circulating supply and 7D/30D/90D percentage changes plus 30D/90D absolute supply changes from DefiLlama.
 - Current BTC market-cap dominance from CoinPaprika, with a historical trend once daily snapshots have accumulated.
-- Recent settled spot ETF net flows from SoSoValue: BTC and ETH in the US market, SOL in the Hong Kong market. SoSoValue flows settle T+1; the newest unsettled/null row is excluded.
+- Settled spot ETF net flows from SoSoValue: latest daily flow plus rolling 5-session, 4-week (20 settled sessions) and 12-week (60 settled sessions) totals. BTC and ETH use US-market coverage; SOL uses Hong Kong-market coverage. SoSoValue flows settle T+1; unsettled/null rows are excluded.
 
 Prices, candle dates, stablecoin as-of dates and ETF trading dates are kept distinct. Missing, stale or failed source observations are shown as `n/a` or as a warning; they are never converted to zero. The dashboard does not execute trades or create orders.
 
