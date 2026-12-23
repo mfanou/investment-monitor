@@ -128,7 +128,21 @@ async def crypto(
     """Fetch the crypto liquidity/relative-strength dashboard off the event loop."""
     try:
         message = await asyncio.to_thread(run_dashboard)
-        await update.message.reply_text(message[:3900], disable_web_page_preview=True)
+        # Telegram messages are limited to 4096 characters. Split on line
+        # boundaries so the appended seller-exhaustion section is not lost.
+        chunks = []
+        current = ""
+        for line in message.splitlines():
+            candidate = line if not current else current + chr(10) + line
+            if len(candidate) > 3900 and current:
+                chunks.append(current)
+                current = line
+            else:
+                current = candidate
+        if current:
+            chunks.append(current)
+        for chunk in chunks:
+            await update.message.reply_text(chunk, disable_web_page_preview=True)
     except Exception:
         logger.exception("Crypto dashboard failed")
         await update.message.reply_text(

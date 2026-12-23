@@ -713,7 +713,18 @@ def run_dashboard(db_path: Path = DB_FILE, soso_api_key: Optional[str] = None) -
         snapshot.setdefault("source_errors", {})["snapshot_storage"] = str(exc)
         migrated = False
         history = []
-    return render_dashboard(snapshot, history, store_migrated=migrated)
+    rendered = render_dashboard(snapshot, history, store_migrated=migrated)
+    try:
+        from src.seller_exhaustion import build_seller_exhaustion_monitor, render_seller_exhaustion_monitor
+        seller_monitor = build_seller_exhaustion_monitor(
+            PublicCryptoDataProvider(),
+            snapshot.get("etf_flows"),
+        )
+        rendered += render_seller_exhaustion_monitor(seller_monitor)
+    except Exception as exc:
+        LOGGER.exception("Bitcoin seller-exhaustion monitor failed")
+        rendered += "\\n\\nBITCOIN SELLER-EXHAUSTION MONITOR\\nUnavailable: " + str(exc)
+    return rendered
 
 
 def main() -> None:
