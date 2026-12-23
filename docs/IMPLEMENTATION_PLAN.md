@@ -109,7 +109,9 @@ Implemented as an isolated, on-demand Telegram `/crypto` command:
 - Binance spot and USD-M perpetual taker-buy imbalance as exchange-local proxies.
 - DefiLlama USD-pegged stablecoin supply and 7D/30D changes.
 - CoinPaprika BTC dominance with daily history stored in the existing `data/articles.db` after explicit migration.
-- SoSoValue ETF flows (BTC/ETH US; SOL HK), using an optional `SOSO_API_KEY`; T+1 unsettled rows are excluded.
+- SoSoValue ETF flows (BTC/ETH US; SOL HK), using an optional `SOSO_API_KEY`; T+1 unsettled rows are excluded. The dashboard reports latest daily flow plus rolling 5-session, 20-session (~4 trading weeks) and 60-session (~12 trading weeks) net flows; API history request increased to 90 calendar rows to cover the 60-session window.
+- Stablecoin supply includes 7D/30D/90D percentage changes and 30D/90D absolute USD changes; baselines are only reported when a sufficiently recent historical observation exists.
+- ETH/SOL relative strength versus BTC is calculated from the asset/BTC price ratio over 7D/30D/90D, rather than subtracting raw returns.
 
 The snapshot migration is additive and idempotent, but must be run manually after backing up the live Cloud Shell database. It creates only `crypto_dashboard_daily`; it does not modify `source_state` or `articles`.
 
@@ -126,3 +128,14 @@ The snapshot migration is additive and idempotent, but must be run manually afte
 - Add an audited HYPE and AAVE buyback/fee-distribution activity feed once source semantics, wallet attribution, and update frequency are validated.
 - Consider broader exchange coverage for spot/perpetual flow before treating the Binance proxy as a market-wide signal.
 - Add a scheduled daily snapshot only after the Cloud Shell deployment cadence and alert-noise policy are confirmed.
+
+
+## Crypto dashboard horizon extension — 2026-12-23
+
+Extended the existing on-demand `/crypto` dashboard (no duplicate data pipeline):
+
+- Stablecoin supply: 7D/30D/90D percentage change and 30D/90D absolute USD change.
+- ETF flows: latest settled daily value plus 5/20/60 settled-session sums. 20 sessions are labelled approximately 4 trading weeks; 60 sessions approximately 12 trading weeks. The SoSoValue history request asks for 90 calendar rows to provide adequate coverage. Null/unsettled rows remain excluded and each market remains separately labelled (BTC/ETH US; SOL HK).
+- ETH and SOL BTC-relative performance: 7D/30D/90D return of the asset/BTC ratio. Positive means outperformance versus BTC.
+
+No new credentials, database tables, migrations, scheduled jobs or autonomous actions were introduced. Existing optional `SOSO_API_KEY` requirement remains. The monitor continues to show unavailable values as n/a rather than zero. Unit tests were extended for the 90D stablecoin window and ETF rolling-window outputs. Runtime test execution against the user's deployment environment remains a separate verification step.
