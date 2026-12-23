@@ -83,6 +83,18 @@ The dashboard stores at most one snapshot per UTC calendar day. The 7D and 30D B
 - Stablecoin supply and ETF flows have their own provider update/settlement schedules and timestamps.
 - Provider adapters and calculations are separated so the source implementation can be replaced without changing dashboard calculations.
 
+## Bitcoin seller-exhaustion monitor
+
+The existing `/crypto` dashboard now appends a BTC seller-exhaustion section with five observations:
+
+- Binance BTC spot aggressive-sell quote volume: latest 3D average daily volume versus the preceding 7D average.
+- Downside price impact: cumulative negative daily close-to-close movement per $1B of estimated aggressive-sell quote volume, comparing those same windows.
+- Spot versus USD-M perpetual taker imbalance (1D and 7D).
+- Binance USD-M BTC open-interest notional change (24H) and latest funding rate.
+- US spot BTC ETF net flows: latest settled session, 5 settled sessions and 20 settled sessions.
+
+The monitor deliberately has no composite score or automatic bottom call. Binance flow measures are venue-specific proxies; funding is per funding interval, not annualized; ETF flows settle T+1. Missing or failed observations remain unavailable, never zero. All source timestamps are shown where provided.
+
 ## Tests
 
 Run the standard-library unit tests:
