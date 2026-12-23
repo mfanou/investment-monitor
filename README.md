@@ -40,7 +40,10 @@ The on-demand `/crypto` command reports:
 - Binance spot and USD-M perpetual taker-buy imbalance (1D and 7D). This is an exchange-specific order-flow proxy, not a whole-market flow measure.
 - Global USD-pegged stablecoin circulating supply and 7D/30D/90D percentage changes plus 30D/90D absolute supply changes from DefiLlama.
 - Current BTC market-cap dominance from CoinPaprika, with a historical trend once daily snapshots have accumulated.
+- A 0–100 liquidity regime score: stablecoin supply (25%), US BTC/ETH ETF flows (25%), inverse BTC-dominance trend (20%), and ETH/SOL BTC-relative strength (30%). Regimes: contraction (≤30), neutral/mixed, expansion (≥70); withheld below 60% data coverage. SOL HK ETF flows are excluded.
 - Settled spot ETF net flows from SoSoValue: latest daily flow plus rolling 5-session, 4-week (20 settled sessions) and 12-week (60 settled sessions) totals. BTC and ETH use US-market coverage; SOL uses Hong Kong-market coverage. SoSoValue flows settle T+1; unsettled/null rows are excluded.
+
+The score is a directional heuristic, not a predictive model or trading signal. It provides a conservative DCA posture and does not create orders. Missing observations are never treated as zero.
 
 Prices, candle dates, stablecoin as-of dates and ETF trading dates are kept distinct. Missing, stale or failed source observations are shown as `n/a` or as a warning; they are never converted to zero. The dashboard does not execute trades or create orders.
 
