@@ -154,7 +154,7 @@ def parse_binance_klines(rows: list[list[Any]], now_ms: Optional[int] = None) ->
 
 
 def extract_stablecoin_supply(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Extract USD-pegged circulating supply and 7d/30d change from DefiLlama."""
+    """Extract USD-pegged circulating supply and 7d/30d/90d changes from DefiLlama."""
     valid = []
     for row in rows:
         total = row.get("totalCirculating") or {}
@@ -182,16 +182,20 @@ def extract_stablecoin_supply(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
     seven = baseline(7)
     thirty = baseline(30)
+    ninety = baseline(90)
     return {
         "supply_usd": latest["supply_usd"],
         "as_of": utc_iso(latest["date"]),
         "change_7d_pct": pct_change(latest["supply_usd"], seven["supply_usd"] if seven else None),
         "change_30d_pct": pct_change(latest["supply_usd"], thirty["supply_usd"] if thirty else None),
+        "change_90d_pct": pct_change(latest["supply_usd"], ninety["supply_usd"] if ninety else None),
+        "change_30d_usd": latest["supply_usd"] - thirty["supply_usd"] if thirty else None,
+        "change_90d_usd": latest["supply_usd"] - ninety["supply_usd"] if ninety else None,
     }
 
 
 def extract_etf_flows(payload: dict[str, Any]) -> dict[str, Any]:
-    """Return last available daily ETF flow and sum of latest five valid sessions."""
+    """Return settled daily ETF flow and rolling 5/20/60-session sums."""
     if payload.get("code") not in (0, "0", None):
         raise DataUnavailable(f"SoSoValue API error: {payload.get('message', 'unknown error')}")
     data = payload.get("data")
@@ -211,11 +215,21 @@ def extract_etf_flows(payload: dict[str, Any]) -> dict[str, Any]:
     valid.sort(key=lambda item: item["date"], reverse=True)
     if not valid:
         raise DataUnavailable("No settled ETF flow rows were returned")
+    def window_sum(sessions: int) -> dict[str, Any]:
+        selected = valid[:sessions]
+        return {
+            "net_flow_usd": sum(item["net_inflow_usd"] for item in selected),
+            "sessions_included": len(selected),
+        }
+
     return {
         "latest_date": valid[0]["date"],
         "latest_flow_usd": valid[0]["net_inflow_usd"],
-        "latest_five_sessions_usd": sum(item["net_inflow_usd"] for item in valid[:5]),
-        "sessions_included": min(5, len(valid)),
+        # Preserve the original five-session fields for backwards compatibility.
+        "latest_five_sessions_usd": window_sum(5)["net_flow_usd"],
+        "sessions_included": window_sum(5)["sessions_included"],
+        "latest_20_sessions": window_sum(20),
+        "latest_60_sessions": window_sum(60),
     }
 
 
@@ -259,7 +273,7 @@ class PublicCryptoDataProvider:
         }
 
     def get_etf_flows(self, symbol: str, country_code: str, api_key: str) -> dict[str, Any]:
-        query = urlencode({"symbol": symbol, "country_code": country_code, "limit": 30})
+        query = urlencode({"symbol": symbol, "country_code": country_code, "limit": 90})
         payload = http_json(
             f"{SOSOVALUE}/etfs/summary-history?{query}",
             headers={"x-soso-api-key": api_key},
@@ -291,6 +305,7 @@ def build_snapshot(
             "change_24h_pct": None,
             "price_as_of": None,
             "returns_pct": {"7d": None, "30d": None, "90d": None},
+            "relative_strength_vs_btc_pct": {"7d": None, "30d": None, "90d": None},
             "spot_flow": {"1d": None, "7d": None},
             "perp_flow": {"1d": None, "7d": None},
             "errors": [],
@@ -485,19 +500,28 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
         f"Retrieved: {snapshot.get('retrieved_at_utc', 'unknown')}",
         "Prices: Binance spot BTC/ETH/SOL-USDT; daily returns use completed UTC candles.",
         "",
-        "ASSET / PRICE / 24H / 7D / 30D / 90D / 7D vs BTC",
+        "ASSET / PRICE / 24H / 7D / 30D / 90D / RELATIVE TO BTC (7D / 30D / 90D)",
     ]
-    btc_7d = (snapshot.get("assets", {}).get("BTC", {}).get("returns_pct") or {}).get("7d")
+    btc_returns = snapshot.get("assets", {}).get("BTC", {}).get("returns_pct") or {}
     for asset in ("BTC", "ETH", "SOL"):
         item = snapshot.get("assets", {}).get(asset, {})
         returns = item.get("returns_pct") or {}
-        rs = None if asset == "BTC" else relative_return(returns.get("7d"), btc_7d)
+        relative_strength = item.get("relative_strength_vs_btc_pct") or {}
+        if asset != "BTC":
+            relative_strength = {
+                period: relative_return(returns.get(period), btc_returns.get(period))
+                for period in ("7d", "30d", "90d")
+            }
+        else:
+            relative_strength = {"7d": 0.0, "30d": 0.0, "90d": 0.0}
         price = item.get("price_usd")
         price_text = f"${price:,.2f}" if price is not None else "n/a"
         lines.append(
             f"{asset}: {price_text} | {percent(item.get('change_24h_pct'))} | "
             f"{percent(returns.get('7d'))} | {percent(returns.get('30d'))} | "
-            f"{percent(returns.get('90d'))} | {percent(rs)}"
+            f"{percent(returns.get('90d'))} | "
+            f"{percent(relative_strength.get('7d'))} / {percent(relative_strength.get('30d'))} / "
+            f"{percent(relative_strength.get('90d'))}"
         )
         spot = item.get("spot_flow") or {}
         perp = item.get("perp_flow") or {}
@@ -533,12 +557,14 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
         lines.append(
             f"USD-pegged stablecoin supply: {money(stable['supply_usd'])} | "
             f"7D {percent(stable.get('change_7d_pct'))} | 30D {percent(stable.get('change_30d_pct'))} | "
+            f"90D {percent(stable.get('change_90d_pct'))} | "
+            f"30D Δ {money(stable.get('change_30d_usd'))} | 90D Δ {money(stable.get('change_90d_usd'))} | "
             f"as of {stable.get('as_of', 'n/a')}"
         )
     else:
         lines.append(f"USD-pegged stablecoin supply: unavailable ({snapshot.get('source_errors', {}).get('stablecoins', 'no data')})")
 
-    lines.append("ETF net flows (SoSoValue; latest 5 settled sessions, USD):")
+    lines.append("ETF net flows (SoSoValue; settled sessions, USD; rolling 4W≈20 and 12W≈60 trading sessions):")
     if snapshot.get("etf_flows"):
         for asset in ("BTC", "ETH", "SOL"):
             flow = snapshot["etf_flows"].get(asset)
@@ -549,8 +575,11 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
             else:
                 lines.append(
                     f"  {asset} ({flow.get('country_code')}): latest {flow.get('latest_date')} "
-                    f"{money(flow.get('latest_flow_usd'))}; {flow.get('sessions_included')} sessions "
-                    f"{money(flow.get('latest_five_sessions_usd'))}"
+                    f"{money(flow.get('latest_flow_usd'))}; 5S {money(flow.get('latest_five_sessions_usd'))}; "
+                    f"4W {money((flow.get('latest_20_sessions') or {}).get('net_flow_usd'))} "
+                    f"({(flow.get('latest_20_sessions') or {}).get('sessions_included', 0)} sessions); "
+                    f"12W {money((flow.get('latest_60_sessions') or {}).get('net_flow_usd'))} "
+                    f"({(flow.get('latest_60_sessions') or {}).get('sessions_included', 0)} sessions)"
                 )
     else:
         lines.append(f"  unavailable ({snapshot.get('source_errors', {}).get('etf_flows', 'no data')})")
@@ -572,9 +601,9 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
     lines.extend([
         "",
         "Interpretation notes:",
-        "- Relative strength = 7D return of the asset/BTC price ratio; positive means outperforming BTC.",
+        "- Relative strength = return of the asset/BTC price ratio over 7D/30D/90D; positive means outperforming BTC.",
         "- Taker imbalance is Binance-only spot/perpetual flow proxy, not total-market flow.",
-        "- Stablecoin supply is USD-pegged circulating supply; ETF flows are T+1 and market-specific (BTC/ETH US, SOL HK).",
+        "- Stablecoin supply is USD-pegged circulating supply with 7D/30D/90D changes; ETF flows are T+1 and market-specific (BTC/ETH US, SOL HK). 4W/12W ETF windows use 20/60 settled trading sessions, not calendar days.",
         "- Missing/stale data is shown as n/a; this dashboard does not generate trades or orders.",
     ])
     return "\n".join(lines)
