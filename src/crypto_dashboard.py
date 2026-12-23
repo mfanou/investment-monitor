@@ -344,6 +344,18 @@ def build_snapshot(
 
         snapshot["assets"][asset] = item
 
+    # Persist ratio-based relative strength in the snapshot as well as rendering it.
+    btc_returns = (snapshot["assets"].get("BTC") or {}).get("returns_pct") or {}
+    for asset in ("ETH", "SOL"):
+        asset_returns = (snapshot["assets"].get(asset) or {}).get("returns_pct") or {}
+        snapshot["assets"][asset]["relative_strength_vs_btc_pct"] = {
+            period: relative_return(asset_returns.get(period), btc_returns.get(period))
+            for period in ("7d", "30d", "90d")
+        }
+    snapshot["assets"]["BTC"]["relative_strength_vs_btc_pct"] = {
+        "7d": 0.0, "30d": 0.0, "90d": 0.0
+    }
+
     try:
         snapshot["stablecoins"] = provider.get_stablecoin_supply()
     except Exception as exc:
