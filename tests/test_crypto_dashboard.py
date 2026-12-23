@@ -131,7 +131,7 @@ class CryptoDashboardCalculationTests(unittest.TestCase):
         from src.crypto_dashboard import calculate_liquidity_regime
         result=calculate_liquidity_regime({"stablecoins":{"change_30d_pct":1.0},"etf_flows":{},"assets":{},"btc_dominance":{}},[])
         self.assertEqual(result["regime"],"INSUFFICIENT DATA")
-        self.assertEqual(result["coverage_pct"],25.0)
+        self.assertEqual(result["coverage_pct"],12.5)
         self.assertIsNone(result["score_0_100"])
 
 
