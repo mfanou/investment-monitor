@@ -96,6 +96,45 @@ class CryptoDashboardCalculationTests(unittest.TestCase):
         self.assertEqual(result["latest_60_sessions"]["net_flow_usd"], 2070.0)
 
 
+
+    def test_liquidity_regime_expansion_and_contraction(self):
+        from src.crypto_dashboard import calculate_liquidity_regime
+        today=datetime.now(timezone.utc).date()
+        history=[
+            {"snapshot_date_utc":(today-timedelta(days=30)).isoformat(),"btc_dominance_pct":55.0},
+            {"snapshot_date_utc":(today-timedelta(days=7)).isoformat(),"btc_dominance_pct":54.0},
+        ]
+        snapshot={
+            "stablecoins":{"change_30d_pct":2.0,"change_90d_pct":3.0},
+            "etf_flows":{"BTC":{"latest_20_sessions":{"net_flow_usd":100},"latest_60_sessions":{"net_flow_usd":200}},
+                         "ETH":{"latest_20_sessions":{"net_flow_usd":50},"latest_60_sessions":{"net_flow_usd":100}},
+                         "SOL":{"latest_20_sessions":{"net_flow_usd":-999},"latest_60_sessions":{"net_flow_usd":-999}}},
+            "btc_dominance":{"dominance_pct":53.0},
+            "assets":{"ETH":{"relative_strength_vs_btc_pct":{"30d":4.0,"90d":5.0}},
+                      "SOL":{"relative_strength_vs_btc_pct":{"30d":3.0,"90d":4.0}}},
+        }
+        result=calculate_liquidity_regime(snapshot,history)
+        self.assertEqual(result["regime"],"LIQUIDITY EXPANSION")
+        self.assertEqual(result["score_0_100"],100.0)
+        self.assertEqual(result["coverage_pct"],100.0)
+        snapshot["stablecoins"]={"change_30d_pct":-2.0,"change_90d_pct":-3.0}
+        for asset in ("BTC","ETH"):
+            for key in ("latest_20_sessions","latest_60_sessions"):
+                snapshot["etf_flows"][asset][key]["net_flow_usd"] *= -1
+        snapshot["assets"]["ETH"]["relative_strength_vs_btc_pct"]={"30d":-4.0,"90d":-5.0}
+        snapshot["assets"]["SOL"]["relative_strength_vs_btc_pct"]={"30d":-3.0,"90d":-4.0}
+        result=calculate_liquidity_regime(snapshot,history)
+        self.assertEqual(result["regime"],"LIQUIDITY CONTRACTION")
+        self.assertEqual(result["score_0_100"],0.0)
+
+    def test_liquidity_regime_requires_minimum_data_coverage(self):
+        from src.crypto_dashboard import calculate_liquidity_regime
+        result=calculate_liquidity_regime({"stablecoins":{"change_30d_pct":1.0},"etf_flows":{},"assets":{},"btc_dominance":{}},[])
+        self.assertEqual(result["regime"],"INSUFFICIENT DATA")
+        self.assertEqual(result["coverage_pct"],25.0)
+        self.assertIsNone(result["score_0_100"])
+
+
 class CryptoDashboardStoreTests(unittest.TestCase):
     def test_explicit_migration_save_and_history(self):
         with tempfile.TemporaryDirectory() as tmp:
