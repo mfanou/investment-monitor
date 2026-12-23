@@ -139,3 +139,8 @@ Extended the existing on-demand `/crypto` dashboard (no duplicate data pipeline)
 - ETH and SOL BTC-relative performance: 7D/30D/90D return of the asset/BTC ratio. Positive means outperformance versus BTC.
 
 No new credentials, database tables, migrations, scheduled jobs or autonomous actions were introduced. Existing optional `SOSO_API_KEY` requirement remains. The monitor continues to show unavailable values as n/a rather than zero. Unit tests were extended for the 90D stablecoin window and ETF rolling-window outputs. Runtime test execution against the user's deployment environment remains a separate verification step.
+
+
+### Crypto liquidity regime score — 2026-12-23
+
+Added a transparent on-demand directional composite to /crypto: stablecoin supply 25%; US BTC/ETH settled ETF flows 25% (SOL HK excluded); inverse BTC-dominance trend 20%; ETH/SOL BTC-relative strength 30%. Inputs map to -1/0/+1 using explicit deadbands; available weights are renormalized. Score 0–100: <=30 contraction, >=70 expansion, otherwise neutral/mixed. Regime withheld below 60% weighted data coverage. Output includes component details, coverage and a conservative DCA posture. This is a heuristic filter, not a predictive model, order trigger or authorization to change allocation. No new provider, credentials, database schema, migration, schedule or autonomous action. Tests added for both extremes, market-scope exclusion and insufficient coverage.
