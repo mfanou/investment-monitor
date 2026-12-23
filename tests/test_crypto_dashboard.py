@@ -81,6 +81,20 @@ class CryptoDashboardCalculationTests(unittest.TestCase):
         self.assertEqual(result["latest_20_sessions"]["sessions_included"], 2)
         self.assertEqual(result["latest_60_sessions"]["sessions_included"], 2)
 
+    def test_etf_flow_rolling_windows_sum_latest_settled_sessions(self):
+        rows = [
+            {
+                "date": (datetime(2026, 1, 1) + timedelta(days=i)).strftime("%Y-%m-%d"),
+                "total_net_inflow": float(i),
+            }
+            for i in range(65)
+        ]
+        result = extract_etf_flows({"code": 0, "data": rows})
+        self.assertEqual(result["latest_20_sessions"]["sessions_included"], 20)
+        self.assertEqual(result["latest_20_sessions"]["net_flow_usd"], 1090.0)
+        self.assertEqual(result["latest_60_sessions"]["sessions_included"], 60)
+        self.assertEqual(result["latest_60_sessions"]["net_flow_usd"], 2070.0)
+
 
 class CryptoDashboardStoreTests(unittest.TestCase):
     def test_explicit_migration_save_and_history(self):
