@@ -140,8 +140,13 @@ def calculate_liquidity_regime(snapshot: dict[str, Any], history: Optional[list[
                 detail.append(asset + "/" + period + ": " + format(value, "+.2f") + "%")
     components["altcoin_relative_strength"] = {"weight": 30, "score": sum(vals)/len(vals) if vals else None, "observations": len(vals), "detail": "; ".join(detail) if detail else "ETH/SOL BTC-relative returns unavailable"}
 
-    available = sum(c["weight"] for c in components.values() if c["score"] is not None)
-    direction = sum(c["weight"]*c["score"] for c in components.values() if c["score"] is not None)/available if available else None
+    expected_observations = {"stablecoin_supply": 2, "us_spot_etf_flows": 4, "btc_dominance": 2, "altcoin_relative_strength": 4}
+    effective_weights = {}
+    for name, component in components.items():
+        observed = min(component["observations"] / expected_observations[name], 1.0)
+        effective_weights[name] = component["weight"] * observed if component["score"] is not None else 0.0
+    available = sum(effective_weights.values())
+    direction = sum(effective_weights[name] * component["score"] for name, component in components.items() if effective_weights[name] > 0) / available if available else None
     score = 50 + 50*direction if direction is not None else None
     if available < 60 or score is None:
         regime, posture = "INSUFFICIENT DATA", "Do not change DCA pace based on this score."
