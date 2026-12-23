@@ -92,6 +92,68 @@ def relative_return(asset_return: Optional[float], benchmark_return: Optional[fl
     return ((1.0 + asset_return / 100.0) / (1.0 + benchmark_return / 100.0) - 1.0) * 100.0
 
 
+def _direction_signal(value: Optional[float], deadband: float) -> Optional[float]:
+    if value is None:
+        return None
+    return 1.0 if value > deadband else (-1.0 if value < -deadband else 0.0)
+
+
+def calculate_liquidity_regime(snapshot: dict[str, Any], history: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+    """Transparent direction-only liquidity composite; no trade signals."""
+    history = history or []
+    components: dict[str, dict[str, Any]] = {}
+    stable = snapshot.get("stablecoins") or {}
+    vals = [_direction_signal(stable.get(k), 0.5) for k in ("change_30d_pct", "change_90d_pct")]
+    vals = [v for v in vals if v is not None]
+    components["stablecoin_supply"] = {"weight": 25, "score": sum(vals)/len(vals) if vals else None, "observations": len(vals), "detail": "30D/90D; ±0.5% deadband"}
+
+    etf = snapshot.get("etf_flows") or {}
+    vals, detail = [], []
+    for asset in ("BTC", "ETH"):
+        row = etf.get(asset) or {}
+        for key, label in (("latest_20_sessions", "20S"), ("latest_60_sessions", "60S")):
+            amount = (row.get(key) or {}).get("net_flow_usd")
+            if amount is not None:
+                vals.append(_direction_signal(float(amount), 1.0))
+                detail.append(asset + " " + label + ": " + str(round(float(amount))) + " USD")
+    vals = [v for v in vals if v is not None]
+    components["us_spot_etf_flows"] = {"weight": 25, "score": sum(vals)/len(vals) if vals else None, "observations": len(vals), "detail": "; ".join(detail) if detail else "BTC/ETH US flows unavailable; SOL HK excluded"}
+
+    dominance = (snapshot.get("btc_dominance") or {}).get("dominance_pct")
+    vals, detail = [], []
+    for days in (7, 30):
+        delta = historical_delta(history, "btc_dominance_pct", dominance, days)
+        if delta:
+            vals.append(_direction_signal(-delta["absolute_change"], 0.25))
+            detail.append(str(days) + "D delta " + format(delta["absolute_change"], "+.2f") + "pp")
+    vals = [v for v in vals if v is not None]
+    components["btc_dominance"] = {"weight": 20, "score": sum(vals)/len(vals) if vals else None, "observations": len(vals), "detail": "; ".join(detail) if detail else "history unavailable"}
+
+    vals, detail = [], []
+    assets = snapshot.get("assets") or {}
+    for asset in ("ETH", "SOL"):
+        relative = (assets.get(asset) or {}).get("relative_strength_vs_btc_pct") or {}
+        for period in ("30d", "90d"):
+            value = relative.get(period)
+            if value is not None:
+                vals.append(_direction_signal(value, 1.0))
+                detail.append(asset + "/" + period + ": " + format(value, "+.2f") + "%")
+    components["altcoin_relative_strength"] = {"weight": 30, "score": sum(vals)/len(vals) if vals else None, "observations": len(vals), "detail": "; ".join(detail) if detail else "ETH/SOL BTC-relative returns unavailable"}
+
+    available = sum(c["weight"] for c in components.values() if c["score"] is not None)
+    direction = sum(c["weight"]*c["score"] for c in components.values() if c["score"] is not None)/available if available else None
+    score = 50 + 50*direction if direction is not None else None
+    if available < 60 or score is None:
+        regime, posture = "INSUFFICIENT DATA", "Do not change DCA pace based on this score."
+    elif score <= 30:
+        regime, posture = "LIQUIDITY CONTRACTION", "Conserve cash; keep planned baseline DCA."
+    elif score >= 70:
+        regime, posture = "LIQUIDITY EXPANSION", "Consider measured DCA acceleration; retain reserves."
+    else:
+        regime, posture = "NEUTRAL / MIXED", "Maintain planned baseline DCA; wait for confirmation."
+    return {"score_0_100": round(score, 1) if score is not None else None, "regime": regime, "dca_posture": posture, "coverage_pct": round(available, 1), "components": components, "method": "Direction-only weighted composite; <=30 contraction, >=70 expansion; minimum 60% data coverage."}
+
+
 def is_fresh(timestamp: Optional[str], max_age_seconds: int = 900) -> bool:
     if not timestamp:
         return False
@@ -507,6 +569,7 @@ def flow_label(flow: Optional[dict[str, Any]]) -> str:
 
 def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, Any]]] = None, store_migrated: bool = False) -> str:
     history = history or []
+    regime_score = calculate_liquidity_regime(snapshot, history)
     lines = [
         "CRYPTO LIQUIDITY & RELATIVE STRENGTH",
         f"Retrieved: {snapshot.get('retrieved_at_utc', 'unknown')}",
@@ -549,6 +612,15 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
         for error in item.get("errors", []):
             lines.append(f"  Data warning: {error}")
 
+    lines.extend(["", "LIQUIDITY REGIME SCORE"])
+    sv = regime_score.get("score_0_100")
+    score_text = format(sv, ".1f") + "/100" if sv is not None else "n/a"
+    lines.append(regime_score["regime"] + " | Score " + score_text + " | Coverage " + format(regime_score["coverage_pct"], ".0f") + "%")
+    lines.append("DCA posture: " + regime_score["dca_posture"])
+    for name, component in regime_score["components"].items():
+        value = component.get("score")
+        component_text = format(value, "+.2f") if value is not None else "n/a"
+        lines.append("  " + name.replace("_", " ") + " (" + str(component["weight"]) + "%): " + component_text + "; " + component["detail"])
     lines.extend(["", "LIQUIDITY & MARKET BREADTH"])
     dominance = snapshot.get("btc_dominance") or {}
     dominance_value = dominance.get("dominance_pct")
@@ -616,6 +688,8 @@ def render_dashboard(snapshot: dict[str, Any], history: Optional[list[dict[str, 
         "- Relative strength = return of the asset/BTC price ratio over 7D/30D/90D; positive means outperforming BTC.",
         "- Taker imbalance is Binance-only spot/perpetual flow proxy, not total-market flow.",
         "- Stablecoin supply is USD-pegged circulating supply with 7D/30D/90D changes; ETF flows are T+1 and market-specific (BTC/ETH US, SOL HK). 4W/12W ETF windows use 20/60 settled trading sessions, not calendar days.",
+        "- Liquidity regime score: stablecoins 25%, US BTC/ETH ETF flows 25%, inverse BTC dominance 20%, ETH/SOL BTC-relative strength 30%; directional heuristic, not a predictive model or trading signal.",
+        "- Available component weights are renormalized; no regime is issued below 60% coverage. SOL HK ETF flows are excluded. Missing data is never treated as zero.",
         "- Missing/stale data is shown as n/a; this dashboard does not generate trades or orders.",
     ])
     return "\n".join(lines)
