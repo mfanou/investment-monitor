@@ -57,10 +57,15 @@ class CryptoDashboardCalculationTests(unittest.TestCase):
             {"date": base, "totalCirculating": {"peggedUSD": 100.0}},
             {"date": base + 7 * 86400, "totalCirculating": {"peggedUSD": 105.0}},
             {"date": base + 30 * 86400, "totalCirculating": {"peggedUSD": 110.0}},
+            {"date": base + 60 * 86400, "totalCirculating": {"peggedUSD": 115.0}},
+            {"date": base + 90 * 86400, "totalCirculating": {"peggedUSD": 120.0}},
         ]
         result = extract_stablecoin_supply(rows)
-        self.assertEqual(result["supply_usd"], 110.0)
-        self.assertAlmostEqual(result["change_30d_pct"], 10.0)
+        self.assertEqual(result["supply_usd"], 120.0)
+        self.assertAlmostEqual(result["change_30d_pct"], (120 / 110 - 1) * 100)
+        self.assertAlmostEqual(result["change_90d_pct"], 20.0)
+        self.assertAlmostEqual(result["change_30d_usd"], 10.0)
+        self.assertAlmostEqual(result["change_90d_usd"], 20.0)
         self.assertIsNone(result["change_7d_pct"])
 
     def test_etf_flows_skip_unsettled_null_rows(self):
@@ -72,6 +77,9 @@ class CryptoDashboardCalculationTests(unittest.TestCase):
         self.assertEqual(result["latest_date"], "2026-12-11")
         self.assertEqual(result["latest_five_sessions_usd"], 75.0)
         self.assertEqual(result["sessions_included"], 2)
+        self.assertEqual(result["latest_20_sessions"]["net_flow_usd"], 75.0)
+        self.assertEqual(result["latest_20_sessions"]["sessions_included"], 2)
+        self.assertEqual(result["latest_60_sessions"]["sessions_included"], 2)
 
 
 class CryptoDashboardStoreTests(unittest.TestCase):
