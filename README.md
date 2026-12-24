@@ -83,6 +83,15 @@ The dashboard stores at most one snapshot per UTC calendar day. The 7D and 30D B
 - Stablecoin supply and ETF flows have their own provider update/settlement schedules and timestamps.
 - Provider adapters and calculations are separated so the source implementation can be replaced without changing dashboard calculations.
 
+## Research framework: utility vs token value capture
+
+The video-driven research layer is documented separately from the live liquidity score:
+
+- [Crypto utility vs token value capture](docs/CRYPTO_UTILITY_VALUE_CAPTURE.md) — distinct BTC, ETH and SOL scorecards, evidence rules, monitoring candidates and review cadence.
+- [Julian Hosp video note (2026-12-24)](docs/VIDEO_NOTES/2026-12-24-julian-hosp-robinhood-coinbase.md) — main claims, fact/opinion separation, critical assessment, all investment takeaways and decision log.
+
+This is an informational research framework only. It does not change the existing accumulation strategy, liquidity-score weights or coverage gate, and it does not create trading signals. Missing or unverified data must remain explicitly unknown.
+
 ## Tests
 
 Run the standard-library unit tests:
