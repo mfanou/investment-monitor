@@ -83,6 +83,11 @@ The dashboard stores at most one snapshot per UTC calendar day. The 7D and 30D B
 - Stablecoin supply and ETF flows have their own provider update/settlement schedules and timestamps.
 - Provider adapters and calculations are separated so the source implementation can be replaced without changing dashboard calculations.
 
+## Video research note — Giannis Vrouzos Bitcoin drawdown — 2026-12-25
+
+- [Critical review and strategy implications](docs/VIDEO_NOTES/2026-12-25-giannis-vrouzos-bitcoin-drawdown.md): validates the Fed / ECB tightening and ETF-flow context, corrects the -65% drawdown arithmetic, separates AI cryptanalysis from quantum risk, and records the no-change DCA decision.
+- No code, liquidity-score weights, coverage threshold, alerts or execution functionality changed.
+
 ## Research framework: utility vs token value capture
 
 The video-driven research layer is documented separately from the live liquidity score:
